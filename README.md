@@ -57,17 +57,35 @@ nDCG@10:
 | lecore-bm25 0.1.0 (query terms deduped) | 0.6679 | 0.3185 | 0.4300 |
 | pip `rank_bm25`, as its README uses it | 0.5597 | 0.2671 | 0.3448 |
 | pip `rank_bm25` + this package's `tokenize` | 0.6664 | 0.3192 | 0.4835 |
+| pip `bm25s`, its documented defaults | 0.6617 | 0.3064 | 0.4839 |
+| pip `bm25s` + this package's `tokenize` | 0.6689 | 0.3175 | 0.4862 |
 
-**Read the fourth row before you quote the third.** Against `rank_bm25` with the tokenization its
-README actually demonstrates (`doc.lower().split()`, since it ships no tokenizer at all), this
-wins by 10.8, 5.1 and 8.5 points. But hand `rank_bm25` this package's `tokenize` and the gap
-evaporates. So:
+**Read rows four through six before you quote row three.** Against `rank_bm25` with the
+tokenization its README actually demonstrates (`doc.lower().split()`, since it ships no tokenizer
+at all), this wins by 10.9, 5.1 and 14.2 points. That number is real, and it is also the least
+impressive thing you could measure, because it is a comparison against the weakest baseline
+available. Two things collapse it:
 
-> The scoring math is not better. The tokenizer is the entire advantage.
+- Hand `rank_bm25` this package's `tokenize` and the gap evaporates.
+- Compare against **`bm25s`**, which is maintained and whose documented default tokenization
+  already lowercases and drops English stopwords, and the margin is **+0.7, +1.2 and +0.3
+  points**. On ArguAna, `bm25s` out of the box *beat* our 0.1.0 outright — that was the
+  query-term-frequency bug below, and it took fixing it to pull level.
 
-That's still a real advantage — it's the difference between what you get out of the box and what
-you get after you go build a stoplist and a stemmer yourself — but it is a packaging win, not an
-algorithmic one, and anyone telling you otherwise is selling something.
+So:
+
+> The scoring math is not better. The tokenizer is the entire advantage — and against a library
+> that already tokenizes sensibly, that advantage is worth about a point.
+
+That's still a real advantage over the most-installed option, and it's the difference between what
+you get out of the box and what you get after you go build a stoplist and a stemmer yourself. But
+it is a packaging win, not an algorithmic one, and anyone telling you otherwise is selling
+something. If you are already using `bm25s` and happy, there is no numerical reason to switch.
+
+One comparison we deliberately do **not** make: the published BEIR Elasticsearch BM25 baselines
+(SciFact 0.620, NFCorpus 0.297, ArguAna 0.441). Those are full-corpus; every number in the table
+above uses a 1000-document scoring pool, which is an easier problem. Putting them in the same
+table would flatter us dishonestly.
 
 ### Where this used to lose: long queries (fixed in 0.2.0)
 
@@ -120,8 +138,11 @@ Moose's Telegram, matching to four decimals, before being re-run here.
 ## Reproducing
 
 The bench harness lives in the [supercontext](https://github.com/openzoo/supercontext) bench
-campaign (`bm25_vs_pip_bench.py`). It re-runs all three tasks against pip `rank_bm25` and writes
-the table above.
+campaign. `bm25_vs_pip_bench.py` re-runs the three tasks against pip `rank_bm25`;
+`tokenizer_tax_bench.py` adds `bm25s`, scikit-learn TF-IDF and Whoosh, each in both its own
+default tokenization and this package's, which is where the "+0.7 against `bm25s`" number above
+comes from. Both write the tables above and gate on reproducing previously published values before
+reporting anything new.
 
 ## API
 

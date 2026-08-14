@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "lecore-bm25"
-version = "0.2.0"
+version = "0.2.1"
 description = "Okapi BM25 + reciprocal rank fusion, with the stoplist/stemming tokenizer that makes it beat stock BM25 out of the box"
 readme = "README.md"
 license = { file = "LICENSE" }

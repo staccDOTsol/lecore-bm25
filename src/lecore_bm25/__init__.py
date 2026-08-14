@@ -8,4 +8,4 @@ block at the top of bm25.py -- the algorithm, tokenizer and API are his.
 from .bm25 import BM25, reciprocal_rank_fusion, tokenize
 
 __all__ = ["BM25", "tokenize", "reciprocal_rank_fusion"]
-__version__ = "0.2.0"
+__version__ = "0.2.1"
