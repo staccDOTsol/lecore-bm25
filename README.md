@@ -54,19 +54,44 @@ nDCG@10:
 | | SciFact | NFCorpus | ArguAna |
 |---|---|---|---|
 | **lecore-bm25** | **0.6679** | **0.3185** | **0.4300** |
-| pip `rank_bm25`, as its README uses it | 0.5597 | 0.2671 | _pending_ |
-| pip `rank_bm25` + this package's `tokenize` | 0.6664 | 0.3192 | _pending_ |
+| pip `rank_bm25`, as its README uses it | 0.5597 | 0.2671 | 0.3448 |
+| pip `rank_bm25` + this package's `tokenize` | 0.6664 | 0.3192 | **0.4835** |
 
 **Read the third row before you quote the second.** Against `rank_bm25` with the tokenization its
 README actually demonstrates (`doc.lower().split()`, since it ships no tokenizer at all), this
-wins by 10.8 and 5.1 points. But hand `rank_bm25` this package's `tokenize` and the gap
-evaporates — on NFCorpus it comes out *slightly ahead* of us. So:
+wins by 10.8, 5.1 and 8.5 points. But hand `rank_bm25` this package's `tokenize` and the gap
+evaporates. So:
 
 > The scoring math is not better. The tokenizer is the entire advantage.
 
 That's still a real advantage — it's the difference between what you get out of the box and what
 you get after you go build a stoplist and a stemmer yourself — but it is a packaging win, not an
 algorithmic one, and anyone telling you otherwise is selling something.
+
+### Where this loses: long queries
+
+On ArguAna the third row doesn't just match us, it **beats us by 5.4 points** (0.4835 vs 0.4300).
+That is a real limitation and here is the mechanism, so you can decide if it applies to you:
+
+```python
+for t in sorted(set(q_terms)):   # lecore-bm25: query terms DEDUPED
+for q in query:                  # rank_bm25:   every occurrence counts
+```
+
+This implementation drops query-term frequency — a word repeated five times in your query scores
+the same as a word appearing once. For keyword-length queries that is invisible (terms rarely
+repeat) and it buys reproducibility. On ArguAna, where every "query" is a full argument passage,
+it throws away real signal and costs 5.4 points.
+
+**So:** if your queries are short, use this. If your queries are passage-length, use
+`rank_bm25`'s scoring with this package's `tokenize` — which is three lines and strictly better:
+
+```python
+from rank_bm25 import BM25Okapi
+from lecore_bm25 import tokenize
+bm = BM25Okapi([tokenize(d) for d in docs])
+bm.get_scores(tokenize(query))
+```
 
 Two more findings worth recording:
 
