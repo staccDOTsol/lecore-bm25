@@ -57,6 +57,7 @@ KEPT NEGATIVES (measured/known, stated loudly)
 """
 import math
 import re
+from collections import Counter
 
 import numpy as np
 
@@ -253,6 +254,13 @@ class BM25:
         per-(term, doc) weight is the same expression evaluated at fit time, and per-doc accumulation order is
         the same term order, so even exact ties rank identically. Returns a length-N float array.
 
+        Query terms are counted, not deduped: a term repeated q times in the query contributes q x its
+        per-doc weight, which is what BM25's query-side term frequency means and what rank_bm25 does by
+        iterating the raw token list. Deduping (the original's `set(q_terms)`) is invisible on keyword
+        queries -- BEIR repeat rates are 0.003-0.028 on six of seven tasks -- but costs 5.7 nDCG@10 points
+        on ArguAna, whose "queries" are whole passages (121.6 mean tokens, 0.230 repeat rate). Measured in
+        results/qtf_law: +0.0566 ArguAna, and within +/-0.0019 everywhere else.
+
         Terms are accumulated in SORTED order (a packaging hardening over the original's set order): float
         addition is not associative, and Python's str hashing is seed-randomized, so `for t in set(...)` can
         accumulate in a different order on a different run/interpreter. sorted() pins the order, making
@@ -262,26 +270,26 @@ class BM25:
         out = np.zeros(self.N, dtype=np.float64)
         if not q_terms:
             return out
-        for t in sorted(set(q_terms)):
+        for t, c in sorted(Counter(q_terms).items()):
             post = self._postings.get(t)
             if post is None:
                 continue                                      # term never seen in the corpus -> no signal
             idxs, wts = post
-            out[idxs] += wts                                  # one scatter-add per term (docs disjoint per term)
+            out[idxs] += float(c) * wts                       # one scatter-add per term (docs disjoint per term)
         if expand:
             # DERIVATIONAL EXPANSION (opt-in): add each query term's same-root siblings at HALF weight, so a
             # doc saying 'emission' is reachable from a query saying 'emissive' -- but an exact match always
             # dominates. Recall channel per the levels principle: adds candidates, never removes; the 0.5
             # downweight is the filter keeping the two measured false bridges (arch/archive,
             # conversation/conversion) from outranking anything exact.
-            for t_ in sorted(set(q_terms)):
+            for t_, c in sorted(Counter(q_terms).items()):
                 for sib in self._stem_terms.get(_derivational_stem(t_), ()):
                     if sib == t_:
                         continue                              # the exact term already scored at full weight
                     post = self._postings.get(sib)
                     if post is not None:
                         idxs, wts = post
-                        out[idxs] += 0.5 * wts
+                        out[idxs] += 0.5 * float(c) * wts
         return out
 
     def _scores_reference(self, query):
@@ -292,7 +300,7 @@ class BM25:
         out = np.zeros(self.N, dtype=np.float64)
         if not q_terms:
             return out
-        for t in sorted(set(q_terms)):
+        for t, c in sorted(Counter(q_terms).items()):
             idf = self.idf.get(t)
             if idf is None:
                 continue
@@ -301,7 +309,7 @@ class BM25:
                 if f == 0:
                     continue
                 denom = f + self.k1 * (1.0 - self.b + self.b * self.doc_len[i] / (self.avgdl + 1e-12))
-                out[i] += idf * (f * (self.k1 + 1.0)) / (denom + 1e-12)
+                out[i] += float(c) * (idf * (f * (self.k1 + 1.0)) / (denom + 1e-12))
         return out
 
     def rank(self, query, top=None, expand=False):

@@ -41,8 +41,33 @@ def test_scores_matches_reference_bit_for_bit():
     """scores() (postings scatter-add) must equal _scores_reference() (the
     original per-doc Python loop) exactly -- the header's identity claim."""
     bm = BM25(DOCS)
-    for q in ["bumpy surface", "mesh", "grainy image filter", "nonexistent"]:
+    for q in ["bumpy surface", "mesh", "grainy image filter", "nonexistent",
+              "mesh mesh", "mesh mesh mesh surface", "filter image filter"]:
         np.testing.assert_array_equal(bm.scores(q), bm._scores_reference(q))
+
+
+def test_repeated_query_terms_scale_scores_linearly():
+    """Query-side term frequency: a term repeated q times must contribute q x its
+    weight, matching what rank_bm25 does by iterating the raw token list. The
+    original leCore deduped with set(q_terms), which silently discarded repeats
+    and cost 5.7 nDCG@10 on ArguAna's passage-length queries."""
+    bm = BM25(DOCS)
+    once = bm.scores("mesh")
+    assert np.any(once), "fixture term must actually score"
+    np.testing.assert_allclose(bm.scores("mesh mesh"), 2.0 * once, rtol=0, atol=0)
+    np.testing.assert_allclose(bm.scores("mesh mesh mesh"), 3.0 * once, rtol=0, atol=0)
+
+
+def test_repeated_term_shifts_ranking_toward_that_term():
+    """Repetition is not merely a constant factor across docs -- it re-weights
+    which term dominates, so the ranking itself can change. Without this, the
+    qtf fix would be unobservable through rank()."""
+    bm = BM25(DOCS)
+    balanced = bm.scores("mesh convolution")
+    skewed = bm.scores("mesh mesh mesh mesh convolution")
+    mesh_doc, conv_doc = 3, 2
+    assert balanced[conv_doc] > balanced[mesh_doc]
+    assert skewed[mesh_doc] > skewed[conv_doc]
 
 
 def test_doc_major_postings_match_vocab_major_bit_for_bit():

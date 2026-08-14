@@ -53,11 +53,12 @@ nDCG@10:
 
 | | SciFact | NFCorpus | ArguAna |
 |---|---|---|---|
-| **lecore-bm25** | **0.6679** | **0.3185** | **0.4300** |
+| **lecore-bm25** (0.2.0) | **0.6689** | **0.3179** | **0.4867** |
+| lecore-bm25 0.1.0 (query terms deduped) | 0.6679 | 0.3185 | 0.4300 |
 | pip `rank_bm25`, as its README uses it | 0.5597 | 0.2671 | 0.3448 |
-| pip `rank_bm25` + this package's `tokenize` | 0.6664 | 0.3192 | **0.4835** |
+| pip `rank_bm25` + this package's `tokenize` | 0.6664 | 0.3192 | 0.4835 |
 
-**Read the third row before you quote the second.** Against `rank_bm25` with the tokenization its
+**Read the fourth row before you quote the third.** Against `rank_bm25` with the tokenization its
 README actually demonstrates (`doc.lower().split()`, since it ships no tokenizer at all), this
 wins by 10.8, 5.1 and 8.5 points. But hand `rank_bm25` this package's `tokenize` and the gap
 evaporates. So:
@@ -68,30 +69,44 @@ That's still a real advantage — it's the difference between what you get out o
 you get after you go build a stoplist and a stemmer yourself — but it is a packaging win, not an
 algorithmic one, and anyone telling you otherwise is selling something.
 
-### Where this loses: long queries
+### Where this used to lose: long queries (fixed in 0.2.0)
 
-On ArguAna the third row doesn't just match us, it **beats us by 5.4 points** (0.4835 vs 0.4300).
-That is a real limitation and here is the mechanism, so you can decide if it applies to you:
-
-```python
-for t in sorted(set(q_terms)):   # lecore-bm25: query terms DEDUPED
-for q in query:                  # rank_bm25:   every occurrence counts
-```
-
-This implementation drops query-term frequency — a word repeated five times in your query scores
-the same as a word appearing once. For keyword-length queries that is invisible (terms rarely
-repeat) and it buys reproducibility. On ArguAna, where every "query" is a full argument passage,
-it throws away real signal and costs 5.4 points.
-
-**So:** if your queries are short, use this. If your queries are passage-length, use
-`rank_bm25`'s scoring with this package's `tokenize` — which is three lines and strictly better:
+Through 0.1.0 this section documented a defeat: on ArguAna, `rank_bm25` with our own tokenizer
+**beat us by 5.4 points** (0.4835 vs 0.4300). The mechanism was one line —
 
 ```python
-from rank_bm25 import BM25Okapi
-from lecore_bm25 import tokenize
-bm = BM25Okapi([tokenize(d) for d in docs])
-bm.get_scores(tokenize(query))
+for t in sorted(set(q_terms)):   # 0.1.0: query terms DEDUPED
+for q in query:                  # rank_bm25: every occurrence counts
 ```
+
+— and 0.2.0 fixes it by counting query terms instead of deduping them, so a term repeated q times
+contributes q x its weight, which is what BM25's query-side term frequency has always meant.
+
+We measured the fix across seven BEIR tasks before shipping it, because a change that helps one
+task and quietly costs the other six is not a fix:
+
+| task | mean query tokens | repeat rate | 0.1.0 | 0.2.0 | delta |
+|---|---:|---:|---:|---:|---:|
+| NFCorpus | 2.7 | 0.003 | 0.3185 | 0.3179 | −0.0006 |
+| Touche2020 | 4.2 | 0.006 | 0.3428 | 0.3428 | +0.0000 |
+| TREC-COVID | 7.9 | 0.008 | 0.6176 | 0.6174 | −0.0002 |
+| SCIDOCS | 7.9 | 0.016 | 0.1587 | 0.1569 | −0.0018 |
+| FiQA | 7.3 | 0.019 | 0.2422 | 0.2414 | −0.0009 |
+| SciFact | 9.5 | 0.028 | 0.6679 | 0.6689 | +0.0011 |
+| **ArguAna** | **121.6** | **0.230** | 0.4300 | **0.4867** | **+0.0566** |
+
+The effect is entirely explained by how often query terms repeat. Six of seven BEIR tasks have
+keyword-length queries that repeat almost nothing, so deduping was invisible there — every delta is
+under 0.002, which is noise. ArguAna's "queries" are whole argument passages, and there it was
+throwing away real signal.
+
+Be careful what you conclude from that correlation: it looks near-perfect (r = 0.998 against query
+length) but it is carried by a single point. Drop ArguAna and it collapses to r = 0.155. The
+honest reading is a bound, not a law — harmless up to ~9.5 tokens / 0.028 repeat rate, worth 5.7
+points at 121.6 tokens / 0.230. Nothing we measured says where in between it starts to matter.
+
+With the fix, this now edges `rank_bm25`-with-our-tokenizer on ArguAna too (0.4867 vs 0.4835), so
+the earlier advice to switch libraries for passage-length queries no longer applies.
 
 Two more findings worth recording:
 
