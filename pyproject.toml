@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lecore-bm25"
+version = "0.1.0"
+description = "Okapi BM25 + reciprocal rank fusion, with the stoplist/stemming tokenizer that makes it beat stock BM25 out of the box"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+authors = [
+    { name = "AnOversizedMooseWithSocks" },
+]
+maintainers = [
+    { name = "staccDOTsol" },
+]
+keywords = ["bm25", "okapi", "retrieval", "search", "rrf", "rank-fusion", "beir", "information-retrieval"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+    "Topic :: Text Processing :: Indexing",
+]
+dependencies = ["numpy>=1.20"]
+
+[project.urls]
+Homepage = "https://github.com/staccDOTsol/lecore-bm25"
+Upstream = "https://github.com/AnOversizedMooseWithSocks/leCore"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lecore_bm25"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/lecore_bm25", "tests", "README.md", "LICENSE"]
